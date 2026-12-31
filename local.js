@@ -1,5 +1,5 @@
 /* Faz o app funcionar instalado no celular: dados só no aparelho, bloqueio pelo Face ID e cópia de segurança.
-   Oferece ao app a mesma interface de banco que ele usa no Claude. Nada é enviado pela internet. */
+   Oferece ao app a mesma interface de banco que ele usa no Claude. Nenhum dado é enviado: a internet só serve para baixar o app e as taxas públicas. */
 {
 const LIDAS=/^(config\/(geral|taxas)|(gastos|entradas|credores|invest|conferir)\/[A-Za-z0-9_-]{1,80})$/;
 const NUM=['vale','pag','dVale','dPag','limite','aviso','perto','tema','lay','plano','base'];
@@ -83,7 +83,7 @@ const pl=(n,a,b)=>n+' '+(n===1?a:b);
 /* Mostra o que veio na cópia e só troca depois da confirmação. */
 const confirma=(t,volta,fim)=>{
   let d;try{d=ler(t)}catch(e){return erro(typeof e==='string'?e:'Não consegui ler a cópia.')}
-  const tem=Object.keys(docs).length>0;
+  const tem=Object.keys(docs).some(k=>k!=='config/taxas');
   mostra(`${logo()}<h2>Trazer estes dados?</h2><p>${pl(conta(d,'gastos'),'conta lançada','contas lançadas')}, ${pl(conta(d,'conferir',x=>!x.feito),'conta para preencher','contas para preencher')} e ${pl(conta(d,'credores'),'contato','contatos')}.</p>${tem?'<p><b>O que está neste app será substituído.</b></p>':''}${bt('sim','Trazer agora',1)}${bt('nao','Voltar')}<p class="erro" role="alert"></p>`,
     {nao:volta,sim:()=>troca(d).then(()=>{navigator.clipboard?.writeText?.('').catch(()=>{});fim()}).catch(()=>erro('Não consegui guardar os dados. Tente de novo.'))});
 };
@@ -129,7 +129,8 @@ const temNumero='setAppBadge'in navigator&&'Notification'in window&&instalado;
 let ligado;
 window.claude={
   use:n=>n==='db'?(ligado??=liga()):Promise.resolve(downloads),
-  local:{travado:()=>!!trava,travar,destravar,trazer,
+  local:{taxas:()=>fetch('https://raw.githubusercontent.com/danieldwebmaster-dev/carteira/main/taxas.json',{cache:'no-cache',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)}).then(r=>{if(!r.ok)throw 0;return r.json()}),
+    travado:()=>!!trava,travar,destravar,trazer,
     numero:temNumero?()=>Notification.permission:null,pedirNumero:()=>Notification.requestPermission(),
     conta:temNumero?n=>{if(Notification.permission==='granted')(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}:null}
 };
