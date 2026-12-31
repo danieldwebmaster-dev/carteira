@@ -132,6 +132,8 @@ let ligado;
 window.claude={
   use:n=>n==='db'?(ligado??=liga()):Promise.resolve(downloads),
   local:{taxas:()=>fetch('https://raw.githubusercontent.com/danieldwebmaster-dev/carteira/main/taxas.json',{cache:'no-cache',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)}).then(r=>{if(!r.ok)throw 0;return r.json()}),
+    /* Lê o texto do PDF aqui mesmo. O leitor vem junto com o app e só é carregado quando precisa. */
+    pdf:async b=>{const L=await import('./pdf.min.mjs');L.GlobalWorkerOptions.workerSrc='pdf.worker.min.mjs';const d=await L.getDocument({data:new Uint8Array(b),isEvalSupported:false,disableFontFace:true}).promise,r=[];try{for(let i=1;i<=Math.min(d.numPages,60);i++){const t=await(await d.getPage(i)).getTextContent();r.push(t.items.map(x=>({s:x.str,x:x.transform[4],y:x.transform[5],w:x.width})))}}finally{d.destroy()}return r},
     travado:()=>!!trava,travar,destravar,trazer,
     numero:temNumero?()=>Notification.permission:null,pedirNumero:()=>Notification.requestPermission(),
     conta:temNumero?n=>{if(Notification.permission==='granted')(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}:null}
