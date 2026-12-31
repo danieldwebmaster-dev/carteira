@@ -496,8 +496,13 @@ function resPc(){veja(()=>{
   const cx=cfg.inicio?l.filter(x=>x.pago&&!lg.has(x.n)&&x.data>=cfg.inicio):[];
   e.innerHTML=(ab.length?`${ab.length===1?'Falta 1 parcela':`Faltam ${ab.length} parcelas`}, ${ab.length===1?'em '+curto(ab[0].data):`de ${curto(ab[0].data)} a ${curto(ab.at(-1).data)}`}. Total de <b>${fmt(soma(ab))}</b>${pc.est?', em valores estimados':''}.`:'Todas estão pagas.')+(at?` <span class="venc">${at===1?'1 já venceu e aparece':at+' já venceram e aparecem'} em atraso.</span>`:'')+(cx.length?` ${cx.length===1?'1 paga':cx.length+' pagas'} depois de ${curto(cfg.inicio)} ${cx.length===1?'sai':'saem'} do dinheiro em caixa.`:'');
 })}
-const abreCod=async t=>{const m=String(t).match(/DFTV1:([A-Za-z0-9+/=\s]+):FIM/);if(!m)return t;try{const b=Uint8Array.from(atob(m[1].replace(/\s/g,'')),c=>c.charCodeAt(0));return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).text()}catch{throw'O texto veio incompleto. Copie tudo de novo.'}};
-const ehLista=t=>/DFTV1:/.test(t)||/^\s*d[ií]vida\s*:/im.test(t);
+/* O celular pode tratar o código como link: muda maiúsculas do começo, troca sinais por %XX ou junta outro texto. O código tem conferência própria, então só abre se estiver inteiro. */
+const reCod=/dftv1\s*(?::|%3a)/i,soCod=t=>/^\S*[A-Za-z0-9+/=_-]{120,}/.test(String(t).trim());
+const abreCod=async t=>{let s=String(t);if(!reCod.test(s)){if(soCod(s))throw'O texto veio sem o começo. Volte à página Copiar meus dados, toque em Copiar e cole de novo.';return t}
+  s=s.replace(/%([0-9a-f]{2})/gi,(_,h)=>String.fromCharCode(parseInt(h,16)));s=s.slice(s.search(reCod)).replace(/^dftv1\s*:/i,'').replace(/:\s*fim[\s\S]*$/i,'').replace(/-/g,'+').replace(/_/g,'/');
+  for(const c of[s,s.trim().replace(/ /g,'+')])try{const b=Uint8Array.from(atob(c.replace(/[^A-Za-z0-9+/]/g,'')),c=>c.charCodeAt(0));return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).text()}catch{}
+  throw'O texto chegou incompleto ou mudado. Apague tudo daqui, volte à página Copiar meus dados, toque em Copiar e cole de novo.'};
+const ehLista=t=>reCod.test(t)||/^\s*d[ií]vida\s*:/im.test(t);
 async function meusDados(){let t='';try{t=await navigator.clipboard.readText()}catch{}pc=novaPc({volta:'inicio'});aba='parcelas';render();if(ehLista(t))return trazLista(t);pc.cola=true;pc.meus=true;vParcelas();scrollTo(0,0)}
 async function trazLista(t){try{t=await abreCod(t);if(/^\s*(vale|pagamento|saldo em .*)\s*:/im.test(t)||(t.match(/^\s*d[ií]vida\s*:/gim)||[]).length>1){pc=novaPc({varias:lerVarias(t),volta:pc.volta});vParcelas();return scrollTo(0,0)}const r=lerLista(t),c=credores.find(c=>seNome(c.nome)===seNome(r.nome)&&r.nome);pc=novaPc({l:r.l,de:r.de,est:r.est,nome:r.nome||pc.nome,cid:c?.id||(r.nome?'':pc.cid),cat:r.cat||pc.cat,volta:pc.volta})}catch(e){pc.cola=true;pc.txt=t.length>5e4?'':t;pc.erro=typeof e==='string'?e:'Não consegui ler a lista.'}vParcelas();scrollTo(0,0)}
 function acaoPc(a){
