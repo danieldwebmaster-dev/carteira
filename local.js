@@ -113,8 +113,9 @@ const instalar=()=>new Promise(ok=>{
 });
 
 async function liga(){
-  if((iphone||android)&&!instalado)await instalar();
-  idb=await abre();docs=await le('docs');trava=(await le('meta')).trava||'';
+  if(iphone&&!instalado)await instalar();
+  idb=await abre();docs=await le('docs');
+  if(android&&!instalado&&!Object.keys(docs).length)await instalar();trava=(await le('meta')).trava||'';
   navigator.storage?.persist?.().catch(()=>{});
   if(trava)await bloqueia(true);else if(!Object.keys(docs).length)await comeco();
   fecha();return db;
