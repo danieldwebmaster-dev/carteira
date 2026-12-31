@@ -163,7 +163,7 @@ dialog{max-height:calc(100dvh - env(safe-area-inset-top,0px))}
     <div class="g2" style="margin-top:14px"><label>Procurar<input id="busca" type="search" placeholder="Ex.: luz"></label>
     <label>Mostrar<select id="filtro"></select></label></div>
     <div id="lista"></div></div></div>
-  <div id="v-conferir" hidden></div><div id="v-cartoes" hidden></div><div id="v-dividas" hidden></div><div id="v-investir" hidden></div><div id="v-analise" hidden></div><div id="v-ficha" hidden></div><div id="v-rel" hidden></div><div id="v-plano" hidden></div><div id="v-juros" hidden></div><div id="v-cor" hidden></div><div id="v-fichas" hidden></div><div id="v-copia" hidden></div><div id="v-avisos" hidden></div><div id="v-seg" hidden></div>
+  <div id="v-conferir" hidden></div><div id="v-cartoes" hidden></div><div id="v-dividas" hidden></div><div id="v-investir" hidden></div><div id="v-analise" hidden></div><div id="v-ficha" hidden></div><div id="v-rel" hidden></div><div id="v-plano" hidden></div><div id="v-juros" hidden></div><div id="v-cor" hidden></div><div id="v-fichas" hidden></div><div id="v-copia" hidden></div><div id="v-parcelas" hidden></div><div id="v-avisos" hidden></div><div id="v-seg" hidden></div>
   <div id="v-orc" hidden></div>
   <div id="v-ajuda" class="aj" hidden>
     <div id="onde"></div>
@@ -188,10 +188,11 @@ dialog{max-height:calc(100dvh - env(safe-area-inset-top,0px))}
   <div id="lc"><p class="q">Qual é o tipo?</p><div id="chips"></div><select id="cat" hidden></select></div>
   <div id="lp"><p class="q">Já pagou?</p><div class="seg"><button type="button" data-pago="1">Sim, já paguei</button><button type="button" data-pago="0">Ainda não</button></div><input id="pago" type="checkbox" hidden></div>
   <label><span id="lt">Quando?</span><input id="data" type="date"></label>
-  <div class="g2" id="rep"><label>Repete?<select id="modo"><option value="1">Não, só uma vez</option><option value="p">Sim, é parcelado</option><option value="f">Sim, todo mês</option></select></label>
-  <label id="lq"><span id="lqt">Por quantos meses?</span><input id="qtd" type="number" inputmode="numeric" min="2" max="60" value="2"></label></div>
+  <div class="g2" id="rep"><label>Repete?<select id="modo"><option value="1">Não, só uma vez</option><option value="p">Sim, é uma compra parcelada</option><option value="f">Sim, todo mês</option><option value="x">Já está parcelado, faltam algumas</option></select></label>
+  <label id="lq"><span id="lqt">Por quantos meses?</span><input id="qtd" type="number" inputmode="numeric" min="2" max="600" value="2"></label></div>
   <details id="mais"><summary>Mais opções</summary><label id="lcr">É de qual credor ou cartão?<select id="cred"></select></label><label id="lem">De quem é?<select id="emp"><option value="">Pessoal</option><option value="1">Empresa</option></select></label></details>
   <div class="pe"><p id="previa" aria-live="polite"></p><p id="erro" role="alert" hidden></p><button class="p" id="salvar">Salvar</button></div>
+  <label id="lpx" style="display:flex;gap:12px;align-items:center;font-weight:400" hidden><input type="checkbox" id="prx" style="width:24px;min-height:24px;margin:0;accent-color:var(--p)"> Usar este valor também nas próximas parcelas</label>
   <div class="bts" id="exc" style="margin:0"><button type="button" class="x" id="exc1">Excluir</button><button type="button" class="x" id="excn">Excluir esta e as próximas</button></div>
 </form></dialog>
 <dialog id="alerta" role="alertdialog" aria-labelledby="at"><form method="dialog"><span class="sn" aria-hidden="true">!</span><h2 id="at"></h2><div id="ab"></div><button class="p">Entendi</button></form></dialog>

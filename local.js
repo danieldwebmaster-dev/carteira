@@ -16,6 +16,8 @@ const snap=p=>({id:p.split('/').pop(),exists:Object.hasOwn(docs,p),data:()=>clon
 const ouvir=f=>{subs.push(f);queueMicrotask(f);return()=>{subs=subs.filter(x=>x!==f)}};
 const poe=async(p,d)=>{const v=clone(d);await grava('docs',s=>s.put(v,p));docs[p]=v;avisa()};
 const db={
+  /* Grava tudo ou nada. */
+  lote:async l=>{const v=l.map(([p,d])=>[p,d&&clone(d)]);await grava('docs',s=>{for(const[p,d]of v)d?s.put(d,p):s.delete(p)});for(const[p,d]of v)if(d)docs[p]=d;else delete docs[p];avisa()},
   doc:p=>({set:d=>poe(p,d),update:async d=>{if(!Object.hasOwn(docs,p))throw{code:'not_found'};await poe(p,{...docs[p],...d})},delete:async()=>{await grava('docs',s=>s.delete(p));delete docs[p];avisa()},onSnapshot:f=>ouvir(()=>f(snap(p)))}),
   collection:c=>({onSnapshot:f=>ouvir(()=>f({docs:Object.keys(docs).filter(k=>k.startsWith(c+'/')).map(snap),metadata:{fromCache:false}}))})
 };
