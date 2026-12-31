@@ -6,6 +6,6 @@ self.addEventListener('fetch',e=>{
   const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
   const k=e.request.mode==='navigate'?new URL('./',self.registration.scope).href:e.request;
   const velho=()=>caches.match(k,{ignoreSearch:true});
-  const novo=fetch(e.request).then(r=>{if(r.ok){const c=r.clone();e.waitUntil(caches.open(C).then(x=>x.put(k,c)))}return r});
+  const novo=fetch(e.request.url,{cache:'no-cache'}).then(r=>{if(r.ok){const c=r.clone();e.waitUntil(caches.open(C).then(x=>x.put(k,c)))}return r});
   e.respondWith(Promise.race([novo,new Promise((_,n)=>setTimeout(n,3000,'demora'))]).catch(async()=>await velho()||novo));
 });

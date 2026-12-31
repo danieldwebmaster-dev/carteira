@@ -18,8 +18,8 @@ const diasNo=ym=>{const[a,m]=ym.split('-').map(Number);return new Date(a,m,0).ge
 const maisMes=(ym,n)=>{const[a,m]=ym.split('-').map(Number);return iso(new Date(a,m-1+n,1)).slice(0,7)};
 const noDia=(ym,d)=>ym+'-'+String(Math.min(d,diasNo(ym))).padStart(2,'0');
 const nomeMes=ym=>{const[a,m]=ym.split('-').map(Number);const s=new Date(a,m-1,1).toLocaleDateString('pt-BR',{month:'long'});return s[0].toUpperCase()+s.slice(1)+' de '+a};
-const nomeDia=d=>{const[a,m,x]=d.split('-').map(Number);return new Date(a,m-1,x).toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})};
-const curto=d=>d.slice(8)+'/'+d.slice(5,7);
+const nomeDia=d=>{const[a,m,x]=d.split('-').map(Number);return new Date(a,m-1,x).toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})};
+const curto=d=>d.slice(8)+'/'+d.slice(5,7)+'/'+d.slice(0,4); /* sempre dia, mês e ano */
 const novoId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const PADRAO={vale:0,pag:0,dVale:15,dPag:30,limite:0,aviso:80,perto:3,tema:1,lay:1,dicas:{},plano:0,base:0,inicio:'',cats:[['moradia','Moradia'],['mercado','Mercado'],['casa','Contas da casa'],['transporte','Transporte'],['saude','Saúde'],['lazer','Lazer'],['dividas','Dívidas'],['outros','Outros']].map(([id,nome])=>({id,nome,lim:0}))};
 
@@ -89,7 +89,7 @@ const corCx=v=>temCaixa()?v>0?'pos':'neg':'';
 const somaDias=(d,n)=>{const[a,m,x]=d.split('-').map(Number);return iso(new Date(a,m-1,x+n))};
 const conta=(g,h,i)=>{const[k,n]=sit(g);return `<div class="li ${i?'':'f'}">${ico(g.cat,nomeCat(g.cat)).replace('"ic"','"ic '+k+'"')}<button class="l" data-pagar="${esc(g.id)}"><b>${esc(g.desc||nomeCat(g.cat))}</b><span class="n">${fmt(g.valor)}</span>${quando(g.data,h)}${g.emp?' <span class="m">· empresa</span>':''}</button><button class="st ${k}" data-pagar="${esc(g.id)}">${n}</button></div>`};
 const quando=(d,h)=>{const n=Math.round((Date.UTC(...d.split('-').map((v,i)=>i===1?v-1:+v))-Date.UTC(...h.split('-').map((v,i)=>i===1?v-1:+v)))/864e5);
-  return n<0?`<span class="venc">Venceu ${curto(d)}, há ${n===-1?'1 dia':-n+' dias'}</span>`:`<span class="m">${n===0?'Vence hoje':n===1?'Vence amanhã':'Vence dia '+curto(d)}</span>`};
+  return n<0?`<span class="venc">Venceu ${curto(d)}, há ${n===-1?'1 dia':-n+' dias'}</span>`:`<span class="m">${n===0?'Vence hoje':n===1?'Vence amanhã':'Vence em '+curto(d)}</span>`};
 function vInicio(s,h){
   const t=s[0],cx=caixa(),ab=gastos.filter(g=>!g.pagoEm).sort((a,b)=>a.data.localeCompare(b.data)),fim=noDia(h.slice(0,7),31),ap=ab.filter(g=>g.data<=fim),atual=mes===h.slice(0,7);
   const pagos=soma(doMesG(gastos,mes).filter(g=>g.pagoEm)),falta=t.g-pagos,nd=diasNo(mes)-Number(h.slice(8))+1;
@@ -100,6 +100,7 @@ function vInicio(s,h){
   for(const p of pendentes())f.push(`<div class="li" style="display:block"><b>O ${p.nome.toLowerCase()} de ${fmt(p.valor)} já caiu?</b><p class="m">Previsto para ${curto(p.data)}.</p><div class="bts"><button class="p" data-rec="${p.id}">Sim, caiu</button><button data-dif="${p.id}">Outro valor</button><button data-ign="${p.id}">Já contei</button></div></div>`);
   if(atual&&!limTotal())f.push(lin('orc','Diga quanto você recebe','Vale e pagamento do mês','data-ir="orc"'));
   if(atual&&!temCaixa())f.push(lin('entrada','Diga quanto tem na conta hoje','Copie o saldo do banco','data-ir="orc"'));
+  if(atual&&semData().length)f.unshift(lin('alerta','Confira as datas de vencimento',semData().length===1?'1 conta foi lançada só com o dia':semData().length+' contas foram lançadas só com o dia','data-ir="conferir"','n1'));
   if(atual&&fl.length)f.push(lin('lista',`Contas da planilha: ${fl.length===1?'falta 1':'faltam '+fl.length}`,'Veja nome e descrição e coloque o valor','data-ir="conferir"'));
   if(atual&&!gastos.length)f.push(lin('mais','Lance o primeiro gasto','Também pelo botão + embaixo','data-novo'));
   for(const x of s.filter(x=>x.n).sort((p,q)=>q.n-p.n))f.push(lin('alerta',x.n===2?`${esc(x.nome)}: passou do limite`:`${esc(x.nome)}: perto do limite`,x.n===2?`${fmt(x.g-x.l)} acima de ${fmt(x.l)}`:`Restam ${fmt(x.l-x.g)} de ${fmt(x.l)}`,x.id?`data-cat="${esc(x.id)}"`:'data-ir="gastos"','n'+x.n));
@@ -135,26 +136,46 @@ let rc={}; /* o que foi digitado em cada conta e ainda não foi salvo */
 function vConferir(){
   const l=faltam(),f=conferir.filter(x=>x.feito),n=conferir.length;
   const linha=x=>{const v=rc[x.id]||{};if(x.id!==abC)return `<button class="l li" style="width:100%" data-conf="${esc(x.id)}">${ico(x.cat,nomeCat(x.cat))}<span style="flex:1"><b>${esc(x.nome)}</b><span class="m">${esc(x.info||'')}</span></span><span aria-hidden="true">›</span></button>`;return `<div class="cta" data-cta="${esc(x.id)}"><div class="li f" style="padding:0">${ico(x.cat,nomeCat(x.cat))}<div style="flex:1"><h3>${esc(x.nome)}</h3><p class="m">${esc(x.info||'')}${x.valor?` Valor antigo: ${fmt(x.valor)}.`:''}</p></div></div>
-    <div class="g3"><label>Valor atual<input id="cv-${esc(x.id)}" data-cv inputmode="numeric" autocomplete="off" placeholder="R$ 0,00" value="${esc(v.v||'')}"></label><label>Vence dia<input id="cd-${esc(x.id)}" data-cd type="number" inputmode="numeric" min="1" max="31" placeholder="Dia" value="${esc(v.d??x.dia??'')}"></label></div>
-    <label style="margin-top:10px">Repete?<select id="cr-${esc(x.id)}" data-cr>${[12,9,6,3,1].map(n=>`<option value="${n}" ${Number(v.r||12)===n?'selected':''}>${n===1?'Só neste mês':`Todo mês, por ${n} meses`}</option>`).join('')}</select></label>
+    <div class="g2" style="margin-top:12px"><label>Valor atual<input id="cv-${esc(x.id)}" data-cv inputmode="numeric" autocomplete="off" placeholder="R$ 0,00" value="${esc(v.v||'')}"></label><label>Vencimento<input id="cd-${esc(x.id)}" data-cd type="date" value="${esc(ehData(v.d)?v.d:'')}"></label></div>
+    ${x.dia>=1&&x.dia<=31?`<div class="bts">${perto2(x.dia).map(d=>`<button type="button" data-dt="${d}">${curto(d)}</button>`).join('')}</div>`:''}
+    <label style="margin-top:10px">Repete?<select id="cr-${esc(x.id)}" data-cr>${[12,9,6,3,1].map(n=>`<option value="${n}" ${Number(v.r||12)===n?'selected':''}>${n===1?'Não, só uma vez':`Todo mês, por ${n} meses`}</option>`).join('')}</select></label><p class="m" id="cm-${esc(x.id)}" style="margin-top:10px" aria-live="polite">${resumoDt(v)}</p>
     <div class="bts"><button class="p" data-cs="${esc(x.id)}">Salvar</button><button data-cx="${esc(x.id)}">Não tenho mais</button></div></div>`};
-  $('v-conferir').innerHTML=`<h2 style="margin:12px 2px 4px">Contas da sua planilha</h2><p class="m" style="margin:0 2px 12px">${l.length?'Toque em uma conta para colocar o valor atual. Sem valor, ela não entra nos cálculos.':'Todas preenchidas.'}</p>
+  const trocaDt=x=>`<label style="margin-top:10px">Primeiro vencimento<input id="cc-${esc(x.id)}" type="date" value="${esc(x.venc||priDt(x))}"></label><div class="bts"><button class="p" data-mdt="${esc(x.id)}">Salvar data</button></div>`,sd=semData();
+  $('v-conferir').innerHTML=(sd.length?`<div class="card"><h2>Confira ${sd.length===1?'esta data':'estas '+sd.length+' datas'}</h2><p class="m">Antes o app pedia só o dia e escolhia o mês sozinho. Diga qual é a data certa do primeiro vencimento. As parcelas seguintes acompanham.</p>${sd.map((x,i)=>{const p=priDt(x),a=naSerie(p,0);return `<div class="li ${i?'':'f'}" style="display:block"><b>${esc(x.nome)}</b><p class="m">Está como ${curto(p)}.</p>${crD===x.id?trocaDt(x):`<div class="bts"><button data-mdt="${esc(x.id)}" data-d="${a}">É ${curto(a)}</button><button data-mdt="${esc(x.id)}" data-d="${p}">Está certa</button><button data-crd="${esc(x.id)}">Outra data</button></div>`}</div>`}).join('')}</div>`:'')+`<h2 style="margin:12px 2px 4px">Contas da sua planilha</h2><p class="m" style="margin:0 2px 12px">${l.length?'Toque em uma conta para colocar o valor atual. Sem valor, ela não entra nos cálculos.':'Todas preenchidas.'}</p>
     ${n?`<div class="card"><p class="row"><b>${f.length} de ${n} preenchidas</b><span class="m">faltam ${l.length}</span></p><span class="lm"><u style="width:${f.length*100/n}%"></u></span></div>`:''}
     ${cfg.cats.concat({id:null,nome:'Outras'}).map(c=>{const g=l.filter(x=>c.id===null?!cfg.cats.some(k=>k.id===x.cat):x.cat===c.id);return g.length?`<div class="card"><h2>${esc(c.nome)}</h2>${g.map(linha).join('')}</div>`:''}).join('')}
-    ${f.length?det('feitas','Já preenchidas',String(f.length),f.map((x,i)=>`<div class="li ${i?'':'f'}">${ico(x.cat,nomeCat(x.cat))}<div style="flex:1"><b>${esc(x.nome)}</b><p class="m">${esc(x.info||'')} ${fmt(x.valor)}, dia ${Number(x.dia)}${Number(x.rep)>1?`, por ${Number(x.rep)} meses`:''}</p></div><b style="color:var(--pt)">✓</b></div>`).join('')):''}
+    ${f.length?det('feitas','Já preenchidas',String(f.length),f.map((x,i)=>`<div class="li ${i?'':'f'}">${ico(x.cat,nomeCat(x.cat))}<div style="flex:1"><b>${esc(x.nome)}</b><p class="m">${esc(x.info||'')} ${fmt(x.valor)}${ehData(x.venc||priDt(x))?', vencimento em '+curto(x.venc||priDt(x)):''}${Number(x.rep)>1?`, por ${Number(x.rep)} meses`:''}</p>${crD===x.id?trocaDt(x):serie(x.id).length?`<div class="bts"><button data-crd="${esc(x.id)}">Corrigir data</button></div>`:''}</div></div>`).join('')):''}
     <div class="bts" style="margin-bottom:14px"><button data-ir="inicio">Voltar ao início</button></div>`;
 }
+const ehData=d=>/^20\d\d-\d\d-\d\d$/.test(d||'');
+/* O dia sozinho não diz o mês: oferece o último vencimento e o próximo, com a data completa. */
+const perto2=dia=>{const h=hoje(),ym=h.slice(0,7),a=noDia(ym,dia);return a<h?[a,noDia(maisMes(ym,1),dia)]:[noDia(maisMes(ym,-1),dia),a]};
+const naSerie=(d,n)=>noDia(maisMes(d.slice(0,7),n-1),Number(d.slice(8)));
+const resumoDt=v=>{if(!ehData(v.d))return'Escolha a data completa: dia, mês e ano.';const n=Number(v.r||12),l=Array.from({length:n},(_,i)=>naSerie(v.d,i+1)),a=l.filter(d=>d<hoje()).length;return (n>1?`${n} vencimentos, de ${curto(l[0])} a ${curto(l[n-1])}.`:`Vencimento em ${curto(v.d)}.`)+(a?` ${a===1?(n>1?'1 já venceu e vai':'Já venceu e vai'):a+' já venceram e vão'} aparecer em atraso.`:'')};
+/* Contas da planilha já lançadas: todas as parcelas saem do mesmo primeiro vencimento. */
+const serie=id=>gastos.filter(g=>(g.grupo||g.id.replace(/-1$/,''))==='c-'+id);
+const priDt=x=>{const g=serie(x.id).sort((a,b)=>(a.n||1)-(b.n||1))[0];return g?naSerie(g.data,2-(g.n||1)):''};
+const semData=()=>conferir.filter(x=>x.feito&&!x.venc&&serie(x.id).length);
+async function mudarDt(id,d){
+  const x=conferir.find(x=>x.id===id),de=x&&priDt(x);if(!x||!de||salvando)return;if(!ehData(d))return toast('Escolha a data completa: dia, mês e ano.');
+  const l=serie(id).filter(g=>d!==de&&g.data===naSerie(de,g.n||1));salvando=true;
+  try{for(const g of l)await db.doc('gastos/'+g.id).set({...corpo(g),data:naSerie(d,g.n||1)});await db.doc('conferir/'+id).set({...semDt(x),venc:d,dia:Number(d.slice(8))});crD='';
+    toast(l.length?'Vencimento corrigido para '+curto(d)+'.':'Data confirmada.',async()=>{for(const g of l)await db.doc('gastos/'+g.id).set(corpo(g));await db.doc('conferir/'+id).set(semDt(x));toast('Desfeito.')})}catch(e){toast(msgErro(e))}
+  salvando=false;render();
+}
+const semDt=x=>{const{data,...c}=corpo(x);return c};
+let crD='';
 async function salvarConta(id){
-  const x=conferir.find(x=>x.id===id),v=cent($('cv-'+id).value),dia=Math.floor(Number($('cd-'+id).value)),rep=$('cr-'+id).value;
+  const x=conferir.find(x=>x.id===id),v=cent($('cv-'+id).value),dt=$('cd-'+id).value,dia=Number(dt.slice(8)),rep=$('cr-'+id).value;
   if(!x||salvando)return;
   if(!v){toast('Digite o valor atual.');return $('cv-'+id).focus()}
-  if(!(dia>=1&&dia<=31)){toast('Digite o dia do vencimento, de 1 a 31.');return $('cd-'+id).focus()}
-  const h=hoje();let ym=h.slice(0,7);if(noDia(ym,dia)<h)ym=maisMes(ym,1);
+  if(!ehData(dt)){toast('Escolha o vencimento, com dia, mês e ano.');return $('cd-'+id).focus()}
+  const ym=ref({data:dt});
   const n=Number(rep),g='c-'+id,cat=cfg.cats.some(c=>c.id===x.cat)?x.cat:cfg.cats[0].id;
-  const l=Array.from({length:n},(_,i)=>({id:g+'-'+(i+1),valor:v,data:noDia(maisMes(ym,i),dia),desc:x.nome,cat,cred:id,emp:!!x.emp,pagoEm:null,em:Date.now(),...(n>1?{grupo:g,n:i+1,de:n}:{})}));
+  const l=Array.from({length:n},(_,i)=>({id:g+'-'+(i+1),valor:v,data:naSerie(dt,i+1),desc:x.nome,cat,cred:id,emp:!!x.emp,pagoEm:null,em:Date.now(),...(n>1?{grupo:g,n:i+1,de:n}:{})}));
   const antes=situ(gastos,ym),d=situ(aplicar(gastos,l),ym),av=d.filter((y,i)=>(!y.id||y.id===cat)&&y.n>antes[i].n).map(y=>({...y,ym}));
   salvando=true;
-  try{for(const y of l)await db.doc('gastos/'+y.id).set(corpo(y));if(!cred(id))await db.doc('credores/'+id).set({nome:x.nome,emp:!!x.emp,cartao:/^cartão/i.test(x.nome)});await db.doc('conferir/'+id).set({...corpo(x),valor:v,dia,rep,feito:true});delete rc[id];
+  try{for(const y of l)await db.doc('gastos/'+y.id).set(corpo(y));if(!cred(id))await db.doc('credores/'+id).set({nome:x.nome,emp:!!x.emp,cartao:/^cartão/i.test(x.nome)});await db.doc('conferir/'+id).set({...semDt(x),valor:v,dia,venc:dt,rep,feito:true});delete rc[id];
     if(av.length)alertar(av);else toast(n>1?'Pronto. Conta lançada em '+n+' meses.':'Pronto, conta lançada.')}catch(e){toast(msgErro(e))}
   salvando=false;render();
 }
@@ -319,7 +340,7 @@ $('olho').onclick=()=>{oculto=!oculto;render()};
 document.addEventListener('toggle',e=>{const k=e.target.dataset?.k;if(k)abertos[k]=e.target.open},true);
 $('ant').onclick=()=>{mes=maisMes(mes,-1);render()};$('prox').onclick=()=>{mes=maisMes(mes,1);render()};
 $('busca').oninput=$('filtro').onchange=()=>render();
-$('v-conferir').addEventListener('input',e=>{const id=e.target.closest('[data-cta]')?.dataset.cta;if(!id)return;if('cv'in e.target.dataset)e.target.value=masc(cent(e.target.value));rc[id]={v:$('cv-'+id).value,d:$('cd-'+id).value,r:$('cr-'+id).value}});
+$('v-conferir').addEventListener('input',e=>{const id=e.target.closest('[data-cta]')?.dataset.cta;if(!id)return;if('cv'in e.target.dataset)e.target.value=masc(cent(e.target.value));rc[id]={v:$('cv-'+id).value,d:$('cd-'+id).value,r:$('cr-'+id).value};$('cm-'+id).textContent=resumoDt(rc[id])});
 $('v-orc').addEventListener('input',lerOrc);$('v-orc').addEventListener('submit',salvarOrc);
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -332,6 +353,9 @@ document.addEventListener('click',e=>{
   if(d.chip&&ed){$('cat').value=d.chip;tela()}
   if(d.pago&&ed){$('pago').checked=d.pago==='1';tela()}
   if(d.cs)salvarConta(d.cs);
+  if(d.dt){const i=b.closest('[data-cta]').querySelector('[data-cd]');i.value=d.dt;i.dispatchEvent(new Event('input',{bubbles:true}))}
+  if(d.crd){crD=d.crd;render()}
+  if(d.mdt)mudarDt(d.mdt,d.d||$('cc-'+d.mdt).value);
   if(d.cx){const x=conferir.find(x=>x.id===d.cx);if(x)db.doc('conferir/'+x.id).delete().then(()=>toast('Conta removida da lista.',async()=>{await db.doc('conferir/'+x.id).set(corpo(x));toast('Restaurada.')})).catch(()=>toast('Não consegui remover. Tente de novo.'))}
   if(d.t&&ed){ed.tipo=d.t;tela()}
   if(d.ed){const x=(d.tp==='gasto'?gastos:entradas).find(x=>x.id===d.ed);if(x)abrir(d.tp,x)}
@@ -439,8 +463,8 @@ function resJuros_(){
 const TAXAS={data:'2026-12-09',selic:13.75,rotativo:452.4,rotMes:'novembro de 2026',fonte:'InfoMoney',itens:[{n:'LCI ou LCA, 85% do CDI',v:111553,o:'Bancos e corretoras. Prazo mínimo de 6 meses.'},{n:'CDB, 100% do CDI',v:111214,o:'Bancos. Há opções com resgate no dia.'},{n:'Tesouro Selic',v:111177,o:'Site do Tesouro Direto ou corretora.'},{n:'Poupança',v:107556,o:'Qualquer banco.'}]};
 function vInvestir(){
   const T=taxas?.itens?.length?taxas:TAXAS,it=[...T.itens].sort((a,b)=>b.v-a.v),mx=Math.max(1,...it.map(x=>x.v-100000)),ap=soma(invest,x=>x.aplicado||0),at=soma(invest,x=>x.atual||0),atr=gastos.some(g=>!g.pagoEm&&g.data<hoje());
-  $('v-investir').innerHTML=titulo('Investir')+`<div class="card"><h2>Seus investimentos</h2>${invest.length?`<p class="n" style="font-size:25px;margin-top:4px">${fmt(at)}</p><p>${at>=ap?'Rendeu':'Perdeu'} ${fmt(Math.abs(at-ap))}${ap?` (${pct((at-ap)*100/ap,2)})`:''} sobre ${fmt(ap)} aplicados.</p>${invest.map((x,i)=>`<button class="l li ${i?'':'f'}" style="width:100%" data-dg="invest" data-id="${esc(x.id)}">${ico('investir')}<span style="flex:1"><b>${esc(x.nome)}</b><span class="m">${esc(x.onde||'')}${x.desde?` desde ${curto(x.desde)}/${x.desde.slice(0,4)}`:''}</span></span><span style="text-align:right"><b class="n">${fmt(x.atual||0)}</b><span class="m">${x.atual>=x.aplicado?'+':'−'} ${fmt(Math.abs(x.atual-x.aplicado))}</span></span></button>`).join('')}`:'<p class="m">Cadastre o que você já aplicou para ver quanto está rendendo.</p>'}<div class="bts"><button class="p" data-dg="invest">Adicionar investimento</button></div></div>
-  <div class="card"><h2>Quanto R$ 1.000 viram em 1 ano</h2><p class="m">Do que rende mais para o que rende menos, já sem impostos.</p><div id="inv">${it.map(x=>`<div style="padding:10px 0"><p class="row"><b>${esc(x.n)}</b><b class="n">${fmt(x.v)}</b></p><span class="lm"><u style="width:${Math.max(0,(x.v-100000)*100/mx)}%"></u></span><p class="m">Onde: ${esc(x.o)}</p></div>`).join('')}</div><p class="m">Simulação de ${esc(T.fonte)} de ${curto(T.data)}/${T.data.slice(0,4)}, com Selic de ${pct(Number(T.selic),2)} ao ano. É uma comparação, não uma recomendação.</p></div>
+  $('v-investir').innerHTML=titulo('Investir')+`<div class="card"><h2>Seus investimentos</h2>${invest.length?`<p class="n" style="font-size:25px;margin-top:4px">${fmt(at)}</p><p>${at>=ap?'Rendeu':'Perdeu'} ${fmt(Math.abs(at-ap))}${ap?` (${pct((at-ap)*100/ap,2)})`:''} sobre ${fmt(ap)} aplicados.</p>${invest.map((x,i)=>`<button class="l li ${i?'':'f'}" style="width:100%" data-dg="invest" data-id="${esc(x.id)}">${ico('investir')}<span style="flex:1"><b>${esc(x.nome)}</b><span class="m">${esc(x.onde||'')}${x.desde?` desde ${curto(x.desde)}`:''}</span></span><span style="text-align:right"><b class="n">${fmt(x.atual||0)}</b><span class="m">${x.atual>=x.aplicado?'+':'−'} ${fmt(Math.abs(x.atual-x.aplicado))}</span></span></button>`).join('')}`:'<p class="m">Cadastre o que você já aplicou para ver quanto está rendendo.</p>'}<div class="bts"><button class="p" data-dg="invest">Adicionar investimento</button></div></div>
+  <div class="card"><h2>Quanto R$ 1.000 viram em 1 ano</h2><p class="m">Do que rende mais para o que rende menos, já sem impostos.</p><div id="inv">${it.map(x=>`<div style="padding:10px 0"><p class="row"><b>${esc(x.n)}</b><b class="n">${fmt(x.v)}</b></p><span class="lm"><u style="width:${Math.max(0,(x.v-100000)*100/mx)}%"></u></span><p class="m">Onde: ${esc(x.o)}</p></div>`).join('')}</div><p class="m">Simulação de ${esc(T.fonte)} de ${curto(T.data)}, com Selic de ${pct(Number(T.selic),2)} ao ano. É uma comparação, não uma recomendação.</p></div>
   <div class="aviso ${atr?'n2':'n1'}"><b>Dívida costuma custar mais do que o investimento rende</b><p>O rotativo do cartão cobrava em média ${pct(Number(T.rotativo),1)} ao ano em ${esc(T.rotMes)}.${atr?' Você tem conta em atraso.':''}</p></div>`;
 }
 const CORES=[['Laranja','#f26a1b,#ffd2ad'],['Azul','#3d5f96,#0b1526'],['Prata','#fff,#b9c0c8'],['Laranja e azul','#ff9a55,#1f3f73'],['Grafite','#5a5e66,#7a3a14']];
@@ -449,7 +473,7 @@ const FUNDO=['#c24d0c','#1c3761','#6d7681','#31558c','#33363c'];
 function vCor(){$('v-cor').innerHTML=voltar()+titulo('Layout e cores','Toque para trocar. Seus dados não mudam.')+`<div class="card"><h2>Layout</h2><p class="m" style="margin-bottom:12px">Muda a organização do Início. Cada um já vem com a sua cor.</p><div class="lay">${LAY.map((l,i)=>`<button data-lay="${i+1}" aria-pressed="${(cfg.lay||1)===i+1}"><svg viewBox="0 0 62 92" aria-hidden="true"><rect width="62" height="92" fill="${FUNDO[i]}"/><g fill="#fff">${l[2]}</g></svg><span><b>${i+1}. ${l[0]}${(cfg.lay||1)===i+1?' ✓':''}</b><span class="m">${l[1]}</span></span></button>`).join('')}</div><div class="bts"><button class="p" data-ir="inicio" style="width:100%">Ver como ficou no Início</button></div></div><div class="card"><h2>Cores</h2><p class="m" style="margin-bottom:12px">Troque só a cor, se preferir.</p><div class="tm">${CORES.map((c,i)=>`<button data-tema="${i+1}" aria-pressed="${(cfg.tema||1)===i+1}" style="background:linear-gradient(160deg,${c[1]})">${c[0]}</button>`).join('')}</div></div>`}
 
 /* Dicas: uma por tela, até a pessoa tocar em Entendi. O botão Dicas mostra tudo de novo. */
-const DICAS={inicio:'no alto, o <b>olho</b> mostra os valores, <b>Layout</b> serve para trocar o layout e <b>Dicas</b> mostra onde fica tudo.',gastos:'toque no nome para corrigir e no botão colorido para pagar. As setas no alto trocam o mês.',conferir:'toque na conta, digite o valor atual e o dia, depois toque em <b>Salvar</b>. Se a conta não existe mais, toque em <b>Não tenho mais</b>.',orc:'aqui você diz quanto recebe, quanto tem no banco e o máximo para cada tipo de gasto.',cartoes:'toque em <b>Informar limite</b> para o app dizer quanto está livre e qual cartão usar.',dividas:'toque no título para abrir ou fechar cada grupo. Em <b>Contatos</b> você guarda telefone e Pix.',fichas:'toque em um nome para salvar telefone, e-mail e chave Pix.',investir:'aqui você compara quanto rende cada aplicação e anota o que já investiu.',ficha:'toque em <b>Editar ficha</b> para salvar telefone, e-mail e chave Pix.',rel:'escolha <b>Por mês</b>, <b>Ano inteiro</b> ou <b>Histórico</b>. Toque em um mês para ver os valores.',plano:'digite quanto consegue separar por mês e toque em <b>Calcular</b>.',juros:'preencha os campos e o resultado aparece embaixo.',avisos:'você só precisa criar os lembretes de novo quando lançar contas novas.'};
+const DICAS={inicio:'no alto, o <b>olho</b> mostra os valores, <b>Layout</b> serve para trocar o layout e <b>Dicas</b> mostra onde fica tudo.',gastos:'toque no nome para corrigir e no botão colorido para pagar. As setas no alto trocam o mês.',conferir:'toque na conta, digite o valor atual e escolha a data completa do vencimento, depois toque em <b>Salvar</b>. Se a conta não existe mais, toque em <b>Não tenho mais</b>.',orc:'aqui você diz quanto recebe, quanto tem no banco e o máximo para cada tipo de gasto.',cartoes:'toque em <b>Informar limite</b> para o app dizer quanto está livre e qual cartão usar.',dividas:'toque no título para abrir ou fechar cada grupo. Em <b>Contatos</b> você guarda telefone e Pix.',fichas:'toque em um nome para salvar telefone, e-mail e chave Pix.',investir:'aqui você compara quanto rende cada aplicação e anota o que já investiu.',ficha:'toque em <b>Editar ficha</b> para salvar telefone, e-mail e chave Pix.',rel:'escolha <b>Por mês</b>, <b>Ano inteiro</b> ou <b>Histórico</b>. Toque em um mês para ver os valores.',plano:'digite quanto consegue separar por mês e toque em <b>Calcular</b>.',juros:'preencha os campos e o resultado aparece embaixo.',avisos:'você só precisa criar os lembretes de novo quando lançar contas novas.'};
 let antesAj='inicio';
 const ONDE=[['Mostrar ou esconder os valores','seg'],['Trocar o layout ou as cores','cor'],['Ver as contas da planilha e colocar os valores','conferir'],['Dizer quanto recebo e quanto tenho na conta','orc'],['Pagar uma conta ou ver o que está em atraso','dividas'],['Salvar telefone e chave Pix de quem eu devo','fichas'],[LOCAL?'Salvar ou trazer uma cópia de segurança':'Levar meus dados para outro app','copia'],['Ver o crédito livre dos cartões','cartoes'],['Ver tudo que lancei no mês','gastos'],['Ver o que já paguei em 1, 3, 6, 9 ou 12 meses','hist'],['Ver os gráficos e a análise do ano','rel'],['Montar um plano para sair do vermelho','plano'],['Calcular os juros de um parcelamento','juros'],['Comparar investimentos','investir'],['Receber avisos das contas no celular','avisos'],['Proteger o app com Face ID ou senha','seg']];
 function vOnde(){const o=voltar(antesAj,'Voltar')+titulo('Dicas e ajuda')+(DICAS[antesAj]?`<div class="dica"><p><b>Na tela em que você estava:</b> ${DICAS[antesAj]}</p></div>`:'')+`<div class="card"><h2>Onde fica cada coisa</h2><p class="m">Toque e eu levo você até lá.</p><button class="l li f" style="width:100%" data-novo><span style="flex:1"><b>Lançar um gasto ou um valor recebido</b></span><span aria-hidden="true">›</span></button>${ONDE.filter(x=>x[1]!=='conferir'||conferir.length).map(x=>`<button class="l li" style="width:100%" data-ir="${x[1]}"><span style="flex:1"><b>${x[0]}</b></span><span aria-hidden="true">›</span></button>`).join('')}</div>`;if($('onde').dataset.o!==o){$('onde').dataset.o=o;$('onde').innerHTML=o}}
