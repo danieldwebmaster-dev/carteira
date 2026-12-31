@@ -416,29 +416,31 @@ const dataOk=d=>ehData(d)&&Number(d.slice(8))<=diasNo(d.slice(0,7))&&Number(d.sl
 const novaPc=x=>({cid:'',nome:'',cat:'',emp:false,de:0,n:1,data:'',modo:'i',valor:0,est:false,l:null,velhos:{},paga:{},cola:false,txt:'',erro:'',...x});
 let pc=novaPc();
 /* Uma parcela por linha: número, data completa, valor e OK se já foi paga. Linha que não dá para ler é apontada, nunca adivinhada. */
-function lerLista(t){
-  const r={l:[],nome:'',cat:'',de:0,est:false},ruim=[];
+function lerLista(t,ini=0){
+  const r={l:[],nome:'',cat:'',de:0,est:false,fat:false},ruim=[];
   String(t).split(/\r?\n/).forEach((s,i)=>{
     s=s.replace(/[;|\t]/g,' ').replace(/\u00a0/g,' ').trim();if(!s||/^#/.test(s))return;let m;
-    if(m=s.match(/^(d[ií]vida|tipo|total de parcelas|valores)\s*:\s*(.+)$/i)){const k=seNome(m[1]);if(k==='divida')r.nome=m[2].slice(0,80);if(k==='tipo')r.cat=cfg.cats.find(c=>seNome(c.nome)===seNome(m[2]))?.id||'';if(k==='total de parcelas')r.de=Number(m[2])||0;if(k==='valores')r.est=/estimad/i.test(m[2]);return}
-    m=s.match(/^(?:(\d{1,3})(?:\s*(?:[.)ªº-]|de \d{1,3}|\/\d{1,3}))?\s+)?(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(?:R\$\s*)?(\d{1,3}(?:\.\d{3})+,\d\d|\d+,\d\d|\d+)(?:\s+(ok|pag[oa]))?$/i);
+    if(m=s.match(/^(d[ií]vida|tipo|total de parcelas|valores|faturas)\s*:\s*(.+)$/i)){const k=seNome(m[1]);if(k==='divida')r.nome=m[2].slice(0,80);if(k==='tipo')r.cat=cfg.cats.find(c=>seNome(c.nome)===seNome(m[2]))?.id||'';if(k==='total de parcelas')r.de=Number(m[2])||0;if(k==='valores')r.est=/estimad/i.test(m[2]);if(k==='faturas')r.fat=/sim/i.test(m[2]);return}
+    m=s.match(/^(?:(\d{1,3})(?:\s*(?:[.)ªº-]|de \d{1,3}|\/\d{1,3}))?\s+)?(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(?:R\$\s*)?(\d{1,3}(?:\.\d{3})+,\d\d|\d+,\d\d|\d+)(?:\s+(ok|pag[oa]|estimad[oa]))?$/i);
     const d=m?`${m[4]}-${m[3].padStart(2,'0')}-${m[2].padStart(2,'0')}`:'',v=m?(m[5].includes(',')?cent(m[5]):Number(m[5])*100):0;
-    if(!m||!dataOk(d)||!v)return ruim.push(i+1);
-    r.l.push({n:Number(m[1])||0,data:d,valor:v,pago:!!m[6]});
+    if(!m||!dataOk(d)||!v)return ruim.push(ini+i+1);
+    r.l.push({n:Number(m[1])||0,data:d,valor:v,pago:/^(ok|p)/i.test(m[6]||''),est:/^e/i.test(m[6]||'')});
   });
   if(ruim.length)throw`Não entendi ${ruim.length===1?'a linha '+ruim[0]:'as linhas '+ruim.slice(0,8).join(', ')+(ruim.length>8?' e outras':'')}. Use a data completa e o valor, como 25/01/2027 350,00.`;
   if(!r.l.length)throw'Não encontrei nenhuma parcela.';if(r.l.length>MAXP)throw`O máximo é ${MAXP} parcelas por vez.`;
   r.l.sort((a,b)=>a.data.localeCompare(b.data)||a.n-b.n);
-  if(r.l.some(x=>!x.n))r.l.forEach((x,i)=>x.n=i+1);
+  r.solta=!r.de&&r.l.some(x=>!x.n);if(r.l.some(x=>!x.n))r.l.forEach((x,i)=>x.n=i+1);
   if(new Set(r.l.map(x=>x.n)).size<r.l.length)throw'Há parcelas com o mesmo número na lista.';
   r.de=Math.max(r.de,...r.l.map(x=>x.n));return r;
 }
 const linhasPc=()=>{const q=Math.min(MAXP,Math.max(0,pc.de-pc.n+1));return Array.from({length:q},(_,i)=>{const n=pc.n+i,o=pc.v?.[n]||{};return{n,data:o.data||(dataOk(pc.data)?naSerie(pc.data,i+1):''),valor:pc.modo==='i'?pc.valor:o.valor??0,pago:false}})};
 const listaPc=()=>pc.l||linhasPc();
 /* O que o app já tem e pode ser a mesma dívida. Mesmo nome ou mesma ficha: trocar. Só parecido: perguntar. */
+const COMUNS='cartao credito emprestimo banco fatura conta contas parcela parcelas acordo financiamento celular internet loja empresa limite compra mensal para pessoa'.split(' ');
+const palavras=t=>seNome(t).split(/[^a-z0-9]+/).filter(w=>w.length>3&&!COMUNS.includes(w));
 function velhosPc(){
-  const c=cred(pc.cid),nm=seNome(c?.nome||pc.nome),p1=nm.split(/[ ,]/)[0],g={};
-  for(const x of gastos){const ds=seNome(x.desc),ig=(pc.cid&&x.cred===pc.cid)||(nm&&ds===nm);if(!ig&&!(p1.length>3&&ds.startsWith(p1)))continue;const k=x.grupo||x.id;(g[k]??={k,l:[],ig:true}).l.push(x);if(!ig)g[k].ig=false}
+  const c=cred(pc.cid),nm=seNome(c?.nome||pc.nome),pal=palavras(nm),g={};
+  for(const x of gastos){const ds=seNome(x.desc),ig=(pc.cid&&x.cred===pc.cid)||(nm&&ds===nm);if(!ig&&!palavras(ds).some(w=>pal.includes(w)))continue;const k=x.grupo||x.id;(g[k]??={k,l:[],ig:true}).l.push(x);if(!ig)g[k].ig=false}
   return Object.values(g).filter(x=>x.l.some(y=>!y.pagoEm)||(x.ig&&pc.l)).map(x=>({...x,l:x.l.sort((a,b)=>a.data.localeCompare(b.data)),sim:pc.velhos[x.k]??x.ig}));
 }
 /* Pagamento que já está no app: fica na parcela com vencimento mais perto do dia em que foi pago. */
@@ -454,6 +456,7 @@ const ligadas=l=>new Set(pagosPc(velhosPc(),l).map(x=>x.a).filter(Boolean));
 const x75=(x,g)=>x.data.slice(0,7)===g.data.slice(0,7);
 const rotN=(x,de)=>`${x.n} de ${de}`;
 function vParcelas(h=hoje()){
+  if(pc.varias)return vVarias();
   const l=listaPc(),imp=!!pc.l,vs=velhosPc(),pg=pagosPc(vs,l),marca=(at,v,t)=>`<label style="display:flex;gap:12px;align-items:center;min-height:44px;font-weight:400"><input type="checkbox" ${at} style="width:24px;min-height:24px;margin:0;flex:none;accent-color:var(--p)" ${v?'checked':''}><span>${t}</span></label>`;
   const div=`<label>Qual é a dívida?<select id="p-cid"><option value="">Outra, vou escrever o nome</option>${[...credores].sort((a,b)=>a.nome.localeCompare(b.nome)).map(c=>`<option value="${esc(c.id)}" ${pc.cid===c.id?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></label>${pc.cid?'':`<label>Nome da dívida<input id="p-nome" maxlength="80" autocomplete="off" placeholder="Ex.: Acordo Nubank" value="${esc(pc.nome)}"></label>`}<label>Qual é o tipo?<select id="p-cat">${cfg.cats.map(c=>`<option value="${esc(c.id)}" ${(pc.cat||catPc())===c.id?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></label>`;
   let o=voltar(pc.volta||'dividas','Voltar')+titulo('Parcelas de uma dívida',imp?'Confira a lista antes de guardar.':'Para o que já está parcelado e ainda falta pagar.');
@@ -474,14 +477,14 @@ function resPc(){veja(()=>{
   const cx=cfg.inicio?l.filter(x=>x.pago&&!lg.has(x.n)&&x.data>=cfg.inicio):[];
   e.innerHTML=(ab.length?`${ab.length===1?'Falta 1 parcela':`Faltam ${ab.length} parcelas`}, ${ab.length===1?'em '+curto(ab[0].data):`de ${curto(ab[0].data)} a ${curto(ab.at(-1).data)}`}. Total de <b>${fmt(soma(ab))}</b>${pc.est?', em valores estimados':''}.`:'Todas estão pagas.')+(at?` <span class="venc">${at===1?'1 já venceu e aparece':at+' já venceram e aparecem'} em atraso.</span>`:'')+(cx.length?` ${cx.length===1?'1 paga':cx.length+' pagas'} depois de ${curto(cfg.inicio)} ${cx.length===1?'sai':'saem'} do dinheiro em caixa.`:'');
 })}
-function trazLista(t){try{const r=lerLista(t),c=credores.find(c=>seNome(c.nome)===seNome(r.nome)&&r.nome);pc=novaPc({l:r.l,de:r.de,est:r.est,nome:r.nome||pc.nome,cid:c?.id||(r.nome?'':pc.cid),cat:r.cat||pc.cat,volta:pc.volta})}catch(e){pc.cola=true;pc.txt=t.length>5e4?'':t;pc.erro=typeof e==='string'?e:'Não consegui ler a lista.'}vParcelas();scrollTo(0,0)}
+function trazLista(t){try{if(/^\s*(vale|pagamento)\s*:/im.test(t)||(t.match(/^\s*d[ií]vida\s*:/gim)||[]).length>1){pc=novaPc({varias:lerVarias(t),volta:pc.volta});vParcelas();return scrollTo(0,0)}const r=lerLista(t),c=credores.find(c=>seNome(c.nome)===seNome(r.nome)&&r.nome);pc=novaPc({l:r.l,de:r.de,est:r.est,nome:r.nome||pc.nome,cid:c?.id||(r.nome?'':pc.cid),cat:r.cat||pc.cat,volta:pc.volta})}catch(e){pc.cola=true;pc.txt=t.length>5e4?'':t;pc.erro=typeof e==='string'?e:'Não consegui ler a lista.'}vParcelas();scrollTo(0,0)}
 function acaoPc(a){
   if(a==='i'||a==='v'){if(a==='v'&&pc.modo==='i'&&pc.valor){pc.v={};for(const x of linhasPc())pc.v[x.n]={valor:x.valor}}pc.modo=a}
   if(a==='colar'){pc.cola=true;pc.erro=''}
   if(a==='nova')pc=novaPc({volta:pc.volta});
   if(a==='ler')return trazLista($('p-txt').value);
   if(a==='arquivo'){const i=document.createElement('input');i.type='file';i.accept='.txt,.csv,text/plain,text/csv';i.onchange=async()=>{const f=i.files[0];if(!f)return;if(f.size>5e5)return toast('Este arquivo é grande demais para ser uma lista de parcelas.');trazLista(await f.text())};return i.click()}
-  if(a==='salvar')return salvarPc();
+  if(a==='salvar')return pc.varias?salvarVarias():salvarPc();
   vParcelas();
 }
 async function salvarPc(){
@@ -491,13 +494,55 @@ async function salvarPc(){
   const f=l.find(x=>!dataOk(x.data)||!x.valor);if(f)return er(pc.modo==='i'&&!pc.l?'Informe o valor da parcela.':`Falta a data ou o valor da parcela ${f.n}.`);
   const igual=credores.find(x=>seNome(x.nome)===seNome(nome)),cid=c?.id||igual?.id||novoId(),g='p-'+novoId(),cat=pc.cat||catPc(),emp=!!(c||igual)?.emp,vs=velhosPc().filter(v=>v.sim),pg=pagosPc(vs,l),lim=(cfg.inicio||hoje()).slice(0,7),h=hoje();
   if(new Set(pg.filter(x=>x.a).map(x=>x.a)).size<pg.filter(x=>x.a).length)return er('Dois pagamentos foram ligados à mesma parcela.');
-  const novos=l.map(x=>{const p=pg.find(y=>y.a===x.n)?.g,em=p?p.pagoEm:x.pago?(x.data>h?h:x.data):null;return{id:g+'-'+x.n,valor:p?p.valor:x.valor,data:x.data,desc:nome,cat,cred:cid,emp,pagoEm:em,pagoTs:p?.pagoTs||0,em:Date.now(),grupo:g,n:x.n,de:pc.de,...(pc.est&&!em?{est:true}:{}),...(em&&em.slice(0,7)<lim?{hist:true}:{})}});
-  const sai=vs.flatMap(v=>v.l).filter(x=>!pg.some(y=>y.g.id===x.id&&!y.a)),cr=c||igual?[]:[['credores/'+cid,{nome,emp:false,cartao:false}]];
+  const novos=l.map(x=>{const p=pg.find(y=>y.a===x.n)?.g,em=p?p.pagoEm:x.pago?(x.data>h?h:x.data):null;return{id:g+'-'+x.n,valor:p?p.valor:x.valor,data:x.data,desc:nome,cat,cred:cid,emp,pagoEm:em,pagoTs:p?.pagoTs||0,em:Date.now(),grupo:g,n:x.n,de:pc.de,...((pc.est||x.est)&&!em?{est:true}:{}),...(em&&em.slice(0,7)<lim?{hist:true}:{})}});
+  const sai=vs.flatMap(v=>v.l).filter(x=>!pg.some(y=>y.g.id===x.id&&!y.a)),cr=c||igual?[]:[['credores/'+cid,{nome,emp:false,cartao:/^cart[aã]o/i.test(nome)}]];
   salvando=true;
   try{await lote([...sai.map(x=>['gastos/'+x.id,null]),...cr,...novos.map(x=>['gastos/'+x.id,corpo(x)])]);
     const volta=pc;fid=cid;de='dividas';aba='ficha';abertos={};pc=novaPc();scrollTo(0,0);
     toast(novos.length===1?'Pronto, 1 parcela guardada.':`Pronto, ${novos.length} parcelas guardadas.`,async()=>{await lote([...novos.map(x=>['gastos/'+x.id,null]),...cr.map(x=>[x[0],null]),...sai.map(x=>['gastos/'+x.id,corpo(x)])]);pc=volta;aba='parcelas';render();toast('Desfeito.')});
   }catch(e){er(msgErro(e))}
+  salvando=false;render();
+}
+/* Arquivo com várias dívidas e a renda. Só mexe no mês de cada conta da lista: o que já foi pago e os outros meses ficam como estão. */
+function lerVarias(t){
+  const L=String(t).split(/\r?\n/),b=[],R={};let at=null;
+  L.forEach((s,i)=>{const m=s.trim().match(/^(vale|pagamento)\s*:\s*(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d\d|\d+,\d\d)\s+dia\s+(\d{1,2})$/i);
+    if(m&&Number(m[3])>=1&&Number(m[3])<=31){const v=/vale/i.test(m[1]);R[v?'vale':'pag']=cent(m[2]);R[v?'dVale':'dPag']=Number(m[3]);return}
+    if(/^\s*(vale|pagamento)\s*:/i.test(s))throw`Não entendi a linha ${i+1}. Escreva como Vale: 1.000,00 dia 15.`;
+    if(/^\s*d[ií]vida\s*:/i.test(s)){at={ini:i,l:[]};b.push(at)}
+    if(at)at.l.push(s);else if(s.trim()&&!/^\s*#/.test(s))throw`Não entendi a linha ${i+1}.`});
+  return{b:b.map(x=>{const r=lerLista(x.l.join('\n'),x.ini);return{...r,fat:r.fat||r.solta,sim:true,par:{}}}),R:Object.keys(R).length?R:null,simR:true};
+}
+function planoB(b){ /* o que entra, o que sai e o que fica para uma dívida da lista */
+  const nm=seNome(b.nome),c=credores.find(c=>seNome(c.nome)===nm),k=conferir.find(x=>seNome(x.nome)===nm),pal=palavras(nm),ig=[],par=[];
+  for(const g of gastos){if((c&&g.cred===c.id)||seNome(g.desc)===nm)ig.push(g);else if(palavras(g.desc).some(w=>pal.includes(w))&&b.l.some(x=>x.data.slice(0,7)===g.data.slice(0,7))&&!pc.varias.b.some(o=>o!==b&&seNome(o.nome)===seNome(g.desc)))par.push(g)}
+  const marc=g=>b.par[g.id]??b.l.some(x=>x.data===g.data&&x.valor===g.valor),j=[...ig,...par.filter(marc)],mes=(x,g)=>x.data.slice(0,7)===g.data.slice(0,7);
+  const entra=b.l.filter(x=>!j.some(g=>g.pagoEm&&mes(x,g))),u=b.l.at(-1),fim=!b.fat&&u.n===b.de&&b.de>1;
+  const sai=j.filter(g=>!g.pagoEm&&(b.l.some(x=>mes(x,g))||(fim&&g.data>u.data)));
+  return{c,k,par,marc,entra,sai,pagas:b.l.length-entra.length};
+}
+function vVarias(){
+  const V=pc.varias,h=hoje(),mk=(at,v,t)=>`<label style="display:flex;gap:12px;align-items:center;min-height:44px"><input type="checkbox" ${at} style="width:24px;min-height:24px;margin:0;flex:none;accent-color:var(--p)" ${v?'checked':''}><span>${t}</span></label>`;
+  let o=voltar(pc.volta||'dividas','Voltar')+titulo('Confira antes de guardar','Desmarque o que não quiser trazer.');
+  if(V.R){const R=V.R;o+=`<div class="card">${mk('id="v-renda"',V.simR,'Quanto você recebe')}${[['vale','Vale','dVale',15],['pag','Pagamento','dPag',30]].filter(x=>R[x[0]]).map(x=>`<div class="li"><span style="flex:1"><b>${x[1]}, dia ${R[x[2]]}</b><span class="m">No app agora: ${fmt(cfg[x[0]])}, dia ${Number(cfg[x[2]])||x[3]}</span></span><b class="n">${fmt(R[x[0]])}</b></div>`).join('')}</div>`}
+  V.b.forEach((b,i)=>{const p=planoB(b),tr=p.sai.length;
+    o+=`<div class="card">${mk(`data-vb="${i}"`,b.sim,`<b>${esc(b.nome)}</b>`)}${b.l.map(x=>`<div class="li"><span style="flex:1"><b>${curto(x.data)}</b><span class="m">${[b.fat||b.de<2?'':`Parcela ${x.n} de ${b.de}`,x.est||b.est?'valor estimado':'',p.entra.includes(x)?x.data<h&&!x.pago?'em atraso':'':'já está paga no app, não muda'].filter(Boolean).join(', ')}</span></span><b class="n">${fmt(x.valor)}</b></div>`).join('')}${b.sim&&tr?`<p class="m" style="margin-top:8px">Troca ${tr===1?'1 lançamento que já estava':tr+' lançamentos que já estavam'} no app, para não contar duas vezes.</p>`:''}${b.sim&&p.par.length?`<p style="margin-top:12px"><b>Algum destes é a mesma conta?</b></p><p class="m">Marque para trocar pelo da lista.</p>${p.par.map(g=>mk(`data-vp="${i}:${esc(g.id)}"`,p.marc(g),`${esc(g.desc||nomeCat(g.cat))}, ${curto(g.data)}, ${fmt(g.valor)}${g.pagoEm?', paga':''}`)).join('')}`:''}</div>`});
+  const s=V.b.filter(b=>b.sim).flatMap(b=>planoB(b).entra.filter(x=>!x.pago));
+  $('v-parcelas').innerHTML=o+`<div class="card"><p>${s.length===1?'1 conta':s.length+' contas'} a pagar, no total de <b>${fmt(soma(s))}</b>.</p><p id="p-erro" class="venc" role="alert">${esc(pc.erro)}</p><div class="bts"><button class="p" data-pc="salvar" style="width:100%;min-height:54px">Guardar tudo</button><button data-pc="nova">Cancelar</button></div></div>`;
+}
+async function salvarVarias(){
+  if(salvando)return;const V=pc.varias,bs=V.b.filter(b=>b.sim),R=V.simR&&V.R,ops=[],volta=[],lim=(cfg.inicio||hoje()).slice(0,7),h=hoje();
+  if(!bs.length&&!R)return $('p-erro').textContent='Marque pelo menos um item.';
+  const poe=(c,l,d)=>{const x=l.find(x=>x.id===c.split('/')[1]);ops.push([c,d]);volta.push([c,x?c.startsWith('conferir')?semDt(x):corpo(x):null])};
+  for(const b of bs){const p=planoB(b),id=p.c?.id||p.k?.id||novoId(),g='p-'+novoId(),cat=b.cat||p.k?.cat||'dividas',emp=!!(p.c||p.k)?.emp;
+    if(!p.c)poe('credores/'+id,credores,{nome:b.nome,emp,cartao:/^cart[aã]o/i.test(b.nome)});
+    for(const x of p.sai)poe('gastos/'+x.id,gastos,null);
+    for(const x of p.entra){const em=x.pago?(x.data>h?h:x.data):null;poe(`gastos/${g}-${x.n}`,gastos,{valor:x.valor,data:x.data,desc:b.nome,cat:cfg.cats.some(c=>c.id===cat)?cat:cfg.cats[0].id,cred:id,emp,pagoEm:em,pagoTs:0,em:Date.now(),...(b.l.length>1||b.de>1?{grupo:g,n:x.n,...(b.fat?{}:{de:b.de})}:{}),...((x.est||b.est)&&!em?{est:true}:{}),...(em&&em.slice(0,7)<lim?{hist:true}:{})})}
+    if(p.k&&!p.k.feito)poe('conferir/'+p.k.id,conferir,{...semDt(p.k),valor:b.l[0].valor,dia:Number(b.l[0].data.slice(8)),venc:b.l[0].data,rep:'1',feito:true})}
+  if(R){ops.push(['config/geral',{...cfg,...R}]);volta.push(['config/geral',{...cfg}])}
+  salvando=true;
+  try{await lote(ops);const ant=pc;if(R){cfg={...cfg,...R};if(!sujo)rasc=null}pc=novaPc();aba='dividas';abertos={};scrollTo(0,0);
+    toast('Pronto, tudo guardado.',async()=>{await lote(volta);pc=ant;aba='parcelas';render();toast('Desfeito.')})}catch(e){$('p-erro').textContent=msgErro(e)}
   salvando=false;render();
 }
 /* Na ficha: quantas faltam, qual é a próxima e a lista inteira. */
@@ -735,6 +780,7 @@ $('v-parcelas').addEventListener('input',e=>{const t=e.target,d=t.dataset,k=t.id
   if(['nome','cat','data','txt'].includes(k)&&t.id)pc[k]=t.value;if(k==='valor')pc.valor=cent(t.value);if(k==='de'||k==='n')pc[k]=Math.max(0,Math.floor(Number(t.value)||0));if(k==='est')pc.est=t.checked;resPc()});
 $('v-parcelas').addEventListener('change',e=>{const t=e.target,d=t.dataset;
   if(t.id==='p-cid'){pc.cid=t.value;pc.cat='';pc.velhos={};pc.paga={}}
+  if(d.vb){pc.varias.b[d.vb].sim=t.checked}if(t.id==='v-renda')pc.varias.simR=t.checked;if(d.vp){const[i,...k]=d.vp.split(':');pc.varias.b[i].par[k.join(':')]=t.checked}if(pc.varias)return setTimeout(vParcelas);
   if(d.pok){const x=pc.l.find(x=>x.n===Number(d.pok));x.pago=t.checked;x.eu=true}
   if(d.pvelho)pc.velhos[d.pvelho]=t.checked;if(d.ppg)pc.paga[d.ppg]=Number(t.value);
   if(t.id==='p-cid'||t.id==='p-nome'||d.pok||d.pvelho||d.ppg||(pc.modo==='v'&&['p-de','p-n','p-data'].includes(t.id)))setTimeout(vParcelas)});
